@@ -96,6 +96,11 @@ jobs:
         run: |
           npm install -g purgecss
           purgecss -c purgecss.config.js
+      - name: Check internal links 🔗
+        uses: lycheeverse/lychee-action@v2.8.0
+        with:
+          fail: true
+          args: "--offline --root-dir ${{ github.workspace }}/_site '_site/**/*.html'"
       - name: Deploy 🚀
         if: github.event_name != 'pull_request'
         uses: JamesIves/github-pages-deploy-action@v4

@@ -1,68 +1,64 @@
-name: Check for broken links
+name: Check external links
 
+# Scans the deployed site and reports broken links in a single GitHub issue.
+# Internal links are checked before each deploy, in deploy.yml.
 on:
-  push:
-    branches:
-      - master
-      - main
-    paths:
-      - "assets/**"
-      - "**.html"
-      - "**.js"
-      - "**.liquid"
-      - "**/*.md"
-      - "**.yml"
-      - "!.github/workflows/axe.yml"
-      - "!.github/workflows/deploy-docker-tag.yml"
-      - "!.github/workflows/deploy-image.yml"
-      - "!.github/workflows/docker-slim.yml"
-      - "!.github/workflows/lighthouse-badger.yml"
-      - "!.github/workflows/prettier.yml"
-      - "!lighthouse_results/**"
-  pull_request:
-    branches:
-      - master
-      - main
-    paths:
-      - "assets/**"
-      - "**.html"
-      - "**.js"
-      - "**.liquid"
-      - "**/*.md"
-      - "**.yml"
-      - "!.github/workflows/axe.yml"
-      - "!.github/workflows/deploy-docker-tag.yml"
-      - "!.github/workflows/deploy-image.yml"
-      - "!.github/workflows/docker-slim.yml"
-      - "!.github/workflows/lighthouse-badger.yml"
-      - "!.github/workflows/prettier.yml"
-      - "!lighthouse_results/**"
+  schedule:
+    - cron: "17 9 1 * *" # monthly, on the 1st
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: external-links
 
 jobs:
-  link-checker:
+  external-links:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout settings 🛎️
+        uses: actions/checkout@v7
+
+      - name: Checkout deployed site 🛎️
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: _site
 
       - name: Link Checker 🔗
+        id: lychee
         uses: lycheeverse/lychee-action@v2.8.0
         with:
-          fail: true
-          # removed md files that include liquid tags
-          args: |
-            --user-agent 'curl/7.54'
-            --timeout 45
-            --exclude-path README.md
-            --exclude-path CONTRIBUTING.md
-            --exclude-path INSTALL.md
-            --exclude-path FAQ.md
-            --exclude-path _pages/404.md
-            --exclude-path _pages/blog.md
-            --exclude-path _posts/2018-12-22-distill.md
-            --exclude-path _posts/2023-04-24-videos.md
-            --exclude-path _books/the_godfather.md
-            --verbose
-            --no-progress
-            --accept 200,403
-            './**/*.md'
-            './**/*.html'
+          fail: false
+          args: "--root-dir ${{ github.workspace }}/_site '_site/**/*.html'"
+
+      - name: Update issue 📝
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXIT_CODE: ${{ steps.lychee.outputs.exit_code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Broken links on site
+        run: |
+          issue=$(gh issue list --state open --limit 500 --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          case "$EXIT_CODE" in
+            0)
+              if [ -n "$issue" ]; then
+                gh issue close "$issue" --comment "No broken links found: $RUN_URL"
+              fi
+              ;;
+            2) # lychee found broken links
+              { echo "Latest check: $RUN_URL"; echo; head -c 60000 lychee/out.md; } > issue.md
+              if [ -n "$issue" ]; then
+                gh issue edit "$issue" --body-file issue.md
+              else
+                gh issue create --title "$TITLE" --body-file issue.md
+              fi
+              ;;
+            *)
+              echo "::error::lychee did not run correctly (exit code $EXIT_CODE)"
+              exit 1
+              ;;
+          esac

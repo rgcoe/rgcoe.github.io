@@ -1,0 +1,20 @@
+# Link checker settings, loaded automatically by lychee. Used by:
+#   .github/workflows/deploy.yml        internal links only, blocks the deploy
+#   .github/workflows/broken-links.yml  all links, monthly, reports to an issue
+
+timeout = 30
+max_retries = 2
+no_progress = true
+
+# 403 and 429 mean the site is refusing the bot, not that the page is gone.
+# 302 and 307 are only reported when a redirect never settles, which is how
+# Springer and Elsevier respond to clients without cookies.
+accept = ["200..=299", "302", "307", "403", "429"]
+
+# Sites that reject automated requests (regular expressions).
+# Dead links to these sites will not be detected.
+exclude = [
+  '^https?://([^/]+\.)?linkedin\.com',
+  '^https?://([^/]+\.)?reddit\.com',
+  '^https?://([^/]+\.)?sciencedirect\.com',
+]
